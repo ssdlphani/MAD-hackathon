@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Check out original app
@@ -23,12 +23,9 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        shell: bash
-        run: |
-          set +o pipefail
-          yes | sdkmanager --licenses > /dev/null
-          set -o pipefail
-          sdkmanager --install "platforms;android-37"
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37'
 
       - name: Install pinned Flutter SDK
         shell: bash
