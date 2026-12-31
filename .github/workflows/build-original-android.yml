@@ -1,0 +1,69 @@
+name: Build original WardWatch Android APK
+
+on:
+  push:
+    branches: [build/original-android-apk]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out original app
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses > /dev/null
+          set -o pipefail
+          sdkmanager --install "platforms;android-37"
+
+      - name: Install pinned Flutter SDK
+        shell: bash
+        run: |
+          curl --fail --show-error --location --retry 3 "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.4-stable.tar.xz" --output "$RUNNER_TEMP/flutter.tar.xz"
+          echo "42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468  $RUNNER_TEMP/flutter.tar.xz" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/flutter.tar.xz"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch dependencies
+        run: |
+          flutter --version
+          flutter config --no-analytics
+          flutter pub get
+
+      - name: Build debug APK for Android ARM64
+        run: flutter build apk --debug --target-platform android-arm64
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n1)"
+          test -n "$signer"
+          "$signer" verify --print-certs "$apk"
+          sha256sum "$apk"
+          cp "$apk" WardWatch-original-arm64-debug.apk
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WardWatch-original-android-apk
+          path: WardWatch-original-arm64-debug.apk
+          if-no-files-found: error
+          retention-days: 14
